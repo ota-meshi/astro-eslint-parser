@@ -30,6 +30,39 @@ function parse(
 }
 
 describe("Check for AST.", () => {
+  for (const parser of ["espree", "@typescript-eslint/parser"]) {
+    it(`preserves literal > in text with ${parser}`, () => {
+      const code = "<p>Settings > General{a > b}>a -> b &amp; c></p>";
+      const { ast } = parseForESLint(code, { parser });
+      const fragment = ast.body[0];
+      assert.ok(fragment.type === "AstroFragment");
+      const element = fragment.children[0];
+      assert.ok(element.type === "JSXElement");
+      const [label, expression, arrow] = element.children;
+      assert.ok(label.type === "JSXText" && arrow.type === "JSXText");
+      assert.strictEqual(label.value, "Settings > General");
+      assert.strictEqual(expression.type, "JSXExpressionContainer");
+      assert.strictEqual(code.slice(...expression.range), "{a > b}");
+      assert.strictEqual(arrow.raw, ">a -> b &amp; c>");
+      assert.strictEqual(arrow.value, ">a -> b & c>");
+      checkTokens(ast, code);
+    });
+
+    it(`preserves a lone > after raw text with ${parser}`, () => {
+      const code = "<div is:raw>a > b</div>>";
+      const { ast } = parseForESLint(code, { parser });
+      const fragment = ast.body[0];
+      assert.ok(fragment.type === "AstroFragment");
+      const [element, text] = fragment.children;
+      assert.ok(element.type === "JSXElement");
+      assert.strictEqual(element.children[0].type, "AstroRawText");
+      assert.ok(text.type === "JSXText");
+      assert.strictEqual(text.raw, ">");
+      assert.deepStrictEqual(text.range, [code.length - 1, code.length]);
+      checkTokens(ast, code);
+    });
+  }
+
   for (const {
     input,
     inputFileName,

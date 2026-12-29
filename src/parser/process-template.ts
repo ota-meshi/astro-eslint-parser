@@ -455,6 +455,29 @@ export function processTemplate(
         if (!fragmentOpened) {
           openRootFragment(start);
         }
+        if (node.type === "JSXText") {
+          const raw = code.slice(start, node.end);
+          // Astro allows literal > in text, but JSX requires an entity.
+          // Let the script parser decode it alongside existing entities.
+          if (
+            !raw.includes(">") ||
+            !script.appendOriginal(node.end, raw.replaceAll(">", "&gt;"))
+          ) {
+            return;
+          }
+          script.restoreContext.addRestoreNodeProcess((scriptNode, context) => {
+            if (
+              scriptNode.type !== AST_NODE_TYPES.JSXText ||
+              scriptNode.range[0] !== start
+            ) {
+              return false;
+            }
+            scriptNode.raw = raw;
+            const token = context.findToken(start);
+            if (token) token.value = raw;
+            return true;
+          });
+        }
       }
     },
     (node) => {
