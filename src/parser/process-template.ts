@@ -68,6 +68,49 @@ type AnalyzedExpressionAttributeData = {
 };
 
 /**
+ * The virtual ";" appended after the frontmatter is absorbed by a semicolonless
+ * final statement. When only comments follow that statement, its range is
+ * extended through those comments. ESTree ranges cover a node's own source
+ * text, so end the statement at its last code token instead.
+ */
+function trimTrailingFrontmatterComments(
+  result: { ast: TSESTree.Program },
+  scriptStart: number,
+  scriptEnd: number,
+  ctx: Context,
+): void {
+  let lastFrontmatterStatement: TSESTree.Node | null = null;
+  for (const st of result.ast.body as TSESTree.Node[]) {
+    if (st.range[0] >= scriptStart && st.range[1] <= scriptEnd) {
+      lastFrontmatterStatement = st;
+    }
+  }
+  if (
+    !lastFrontmatterStatement ||
+    lastFrontmatterStatement.range[1] !== scriptEnd
+  ) {
+    return;
+  }
+  let lastTokenEnd = -1;
+  for (const token of result.ast.tokens || []) {
+    if (
+      token.range[0] >= lastFrontmatterStatement.range[0] &&
+      token.range[1] <= scriptEnd &&
+      token.range[1] > lastTokenEnd
+    ) {
+      lastTokenEnd = token.range[1];
+    }
+  }
+  if (
+    lastTokenEnd >= lastFrontmatterStatement.range[0] &&
+    lastTokenEnd < scriptEnd
+  ) {
+    lastFrontmatterStatement.range[1] = lastTokenEnd;
+    lastFrontmatterStatement.loc.end = ctx.getLocFromIndex(lastTokenEnd);
+  }
+}
+
+/**
  * Process the template to generate a ScriptContext.
  */
 export function processTemplate(
@@ -153,6 +196,12 @@ export function processTemplate(
                 }
               }
             }
+            trimTrailingFrontmatterComments(
+              result,
+              scriptStart,
+              scriptEnd,
+              ctx,
+            );
             return true;
           },
         );
